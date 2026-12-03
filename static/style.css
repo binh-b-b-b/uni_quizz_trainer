@@ -88,18 +88,21 @@ input[type="number"]:disabled { background: var(--bg); color: var(--muted); }
 #setup-controls.inert { opacity: .58; pointer-events: none; }
 .setup-intro { color: var(--muted); margin: -10px 0 24px; line-height: 1.6; }
 
-.file-library-header { display: flex; align-items: center; justify-content: space-between; }
+.file-library-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .file-library-header label { margin-bottom: 0; }
 .file-library-header .btn-ghost { color: var(--accent); font-weight: 600; }
-.file-library-header .btn-ghost:disabled { opacity: .5; cursor: wait; }
+.file-library-header .btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
+.file-library-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.file-library-actions .btn-ghost { padding: 6px 5px; font-size: 12px; }
+.file-library-header .btn-ghost.danger { color: var(--wrong); }
 .question-file-list {
   display: flex; flex-direction: column; gap: 8px; list-style: none;
-  max-height: 260px; overflow-y: auto;
+  max-height: min(320px, 35vh); overflow-y: auto;
+  padding: 8px; border: 1.5px solid var(--border); border-radius: 10px;
 }
-.question-file-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
 .question-file-option {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  flex: 1; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--border);
+  width: 100%; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--border);
   border-radius: 10px; background: var(--surface); text-align: left;
   transition: border-color .15s, background .15s;
 }
@@ -109,7 +112,6 @@ input[type="number"]:disabled { background: var(--bg); color: var(--muted); }
 .question-file-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .question-file-title { font-weight: 600; overflow-wrap: anywhere; }
 .question-file-size { flex-shrink: 0; color: var(--muted); font-size: 12px; }
-.question-file-rename { align-self: center; padding: 6px; color: var(--accent); font-size: 12px; white-space: nowrap; }
 .file-list-empty { padding: 18px 14px; border: 1.5px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 13px; text-align: center; }
 .time-limit-field { margin-top: 4px; }
 .time-limit-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

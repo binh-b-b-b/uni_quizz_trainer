@@ -105,8 +105,6 @@ function renderQuestionFiles() {
 
   state.questionFiles.forEach(file => {
     const item = document.createElement("li")
-    const row = document.createElement("div")
-    row.className = "question-file-row"
     const button = document.createElement("button")
     button.type = "button"
     button.className = "question-file-option"
@@ -125,19 +123,13 @@ function renderQuestionFiles() {
 
     button.append(info, size)
     button.addEventListener("click", () => selectQuestionFile(file.id))
-    const renameButton = document.createElement("button")
-    renameButton.type = "button"
-    renameButton.className = "btn-ghost question-file-rename"
-    renameButton.textContent = "Đổi tên"
-    renameButton.setAttribute("aria-label", `Đổi tên ${file.name}`)
-    renameButton.addEventListener("click", () => renameQuestionFile(file.id))
-
-    row.append(button, renameButton)
-    item.appendChild(row)
+    item.appendChild(button)
     list.appendChild(item)
   })
 
   document.getElementById("start-quiz-button").disabled = !state.selectedFile
+  document.getElementById("rename-selected-file-button").disabled = !state.selectedFile
+  document.getElementById("delete-selected-file-button").disabled = !state.selectedFile
 }
 
 function formatFileSize(bytes) {
@@ -153,8 +145,8 @@ function selectQuestionFile(fileId) {
   renderQuestionFiles()
 }
 
-async function renameQuestionFile(fileId) {
-  const file = state.questionFiles.find(item => item.id === fileId)
+async function renameSelectedQuestionFile() {
+  const file = state.selectedFile
   if (!file) return
 
   const name = prompt("Tên mới (phần mở rộng .quiz hoặc .zip sẽ được giữ):", file.name)
@@ -162,7 +154,7 @@ async function renameQuestionFile(fileId) {
 
   clearError("doc-error")
   try {
-    const res = await api(`/question-files/${encodeURIComponent(fileId)}`, {
+    const res = await api(`/question-files/${encodeURIComponent(file.id)}`, {
       method: "PATCH",
       body: JSON.stringify({ name }),
     })
@@ -172,14 +164,35 @@ async function renameQuestionFile(fileId) {
       return
     }
 
-    state.questionFiles = state.questionFiles.map(item => item.id === fileId ? data : item)
-    if (state.selectedFile?.id === fileId) {
-      state.selectedFile = data
-    }
+    state.questionFiles = state.questionFiles.map(item => item.id === file.id ? data : item)
+    state.selectedFile = data
     renderQuestionFiles()
     showToast("Đã đổi tên file")
   } catch (error) {
     showError("doc-error", `Không thể đổi tên file: ${error.message}`)
+  }
+}
+
+async function deleteSelectedQuestionFile() {
+  const file = state.selectedFile
+  if (!file || !confirm(`Xóa bộ câu hỏi "${file.name}"?`)) return
+
+  clearError("doc-error")
+  try {
+    const res = await api(`/question-files/${encodeURIComponent(file.id)}`, { method: "DELETE" })
+    if (!res.ok) {
+      const data = await res.json()
+      showError("doc-error", data.detail || "Không thể xóa bộ câu hỏi")
+      return
+    }
+
+    state.questionFiles = state.questionFiles.filter(item => item.id !== file.id)
+    state.selectedFileId = null
+    state.selectedFile = null
+    renderQuestionFiles()
+    showToast("Đã xóa bộ câu hỏi")
+  } catch (error) {
+    showError("doc-error", `Không thể xóa bộ câu hỏi: ${error.message}`)
   }
 }
 
@@ -188,7 +201,7 @@ async function uploadQuestionFile(input) {
   if (!file) return
 
   clearError("doc-error")
-  const button = document.querySelector(".file-library-header .btn-ghost")
+  const button = document.getElementById("add-question-file-button")
   button.disabled = true
   button.textContent = "Đang lưu…"
 

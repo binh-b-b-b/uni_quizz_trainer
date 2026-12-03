@@ -19,7 +19,11 @@
           <div class="field">
             <div class="file-library-header">
               <label>Files</label>
-              <button class="btn-ghost" type="button" onclick="document.getElementById('question-file-upload').click()">+ Thêm file</button>
+              <div class="file-library-actions">
+                <button id="add-question-file-button" class="btn-ghost" type="button" onclick="document.getElementById('question-file-upload').click()">+ Thêm file</button>
+                <button id="rename-selected-file-button" class="btn-ghost" type="button" onclick="renameSelectedQuestionFile()" disabled>Đổi tên</button>
+                <button id="delete-selected-file-button" class="btn-ghost danger" type="button" onclick="deleteSelectedQuestionFile()" disabled>Xóa</button>
+              </div>
               <input id="question-file-upload" type="file" accept=".quiz,.zip" hidden onchange="uploadQuestionFile(this)" />
             </div>
             <ul id="question-file-list" class="question-file-list" aria-label="Danh sách file câu hỏi"></ul>

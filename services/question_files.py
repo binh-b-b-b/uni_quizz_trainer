@@ -120,6 +120,34 @@ def rename_question_file(file_id: str, new_name: str) -> dict | None:
     return None
 
 
+def delete_question_file(file_id: str) -> bool:
+    try:
+        normalized_id = str(uuid.UUID(file_id))
+    except ValueError:
+        return False
+
+    records = _read_index()
+    for index, record in enumerate(records):
+        if record.get("id") != normalized_id:
+            continue
+
+        extension = record.get("extension")
+        if extension not in ALLOWED_EXTENSIONS:
+            return False
+
+        file_path = QUESTION_FILES_DIR / f"{normalized_id}{extension}"
+        if file_path.is_file():
+            file_path.unlink()
+        records.pop(index)
+        QUESTION_FILES_INDEX.write_text(
+            json.dumps(records, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return True
+
+    return False
+
+
 def get_question_file(file_id: str) -> tuple[dict, bytes] | None:
     try:
         normalized_id = str(uuid.UUID(file_id))

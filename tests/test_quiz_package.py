@@ -209,6 +209,14 @@ class QuizPackageTests(unittest.TestCase):
                 self.assertEqual(image.content, QUESTION_IMAGE)
                 self.assertEqual(image.headers["content-type"], "image/png")
 
+                deletion = client.delete(f"/question-files/{file_id}")
+                self.assertEqual(deletion.status_code, 204)
+                self.assertEqual(client.get("/question-files/").json(), [])
+                self.assertEqual(
+                    client.get(f"/question-files/{file_id}/media/media/q001_question.png").status_code,
+                    404,
+                )
+
     def test_rename_question_file_preserves_package_and_extension(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

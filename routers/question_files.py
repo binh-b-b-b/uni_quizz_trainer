@@ -7,6 +7,7 @@ from models.schemas import QuestionFileInfo, QuestionFileRename
 from services.question_files import (
     get_question_media,
     list_question_files,
+    delete_question_file,
     rename_question_file,
     save_question_file,
 )
@@ -38,6 +39,13 @@ def rename_question_file_endpoint(file_id: str, request: QuestionFileRename):
     if not renamed:
         raise HTTPException(status_code=404, detail="Question file not found")
     return renamed
+
+
+@router.delete("/{file_id}", status_code=204, response_class=Response)
+def remove_question_file_endpoint(file_id: str) -> Response:
+    if not delete_question_file(file_id):
+        raise HTTPException(status_code=404, detail="Question file not found")
+    return Response(status_code=204)
 
 
 @router.get("/{file_id}/media/{asset_path:path}")
