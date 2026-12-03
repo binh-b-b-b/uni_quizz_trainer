@@ -8,7 +8,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from main import app
-from services.question_files import list_question_files, save_question_file, get_question_media
+from services.question_files import (
+    get_question_file,
+    get_question_media,
+    list_question_files,
+    rename_question_file,
+    save_question_file,
+)
 from services.quiz_package import load_quiz_package
 
 
@@ -177,6 +183,23 @@ class QuizPackageTests(unittest.TestCase):
                 self.assertEqual(listing.status_code, 200)
                 self.assertEqual(listing.json()[0]["title"], "Bộ đề Vật lý")
 
+                rename = client.patch(
+                    f"/question-files/{file_id}",
+                    json={"name": "mechanics"},
+                )
+                self.assertEqual(rename.status_code, 200)
+                self.assertEqual(rename.json()["name"], "mechanics.quiz")
+                self.assertEqual(
+                    client.patch(
+                        f"/question-files/{file_id}",
+                        json={"name": "mechanics.zip"},
+                    ).status_code,
+                    400,
+                )
+
+                listing = client.get("/question-files/")
+                self.assertEqual(listing.json()[0]["name"], "mechanics.quiz")
+
                 quiz = client.post(f"/quiz/from-file/{file_id}")
                 self.assertEqual(quiz.status_code, 200)
                 self.assertEqual(quiz.json()["questions"][1]["correct_answers"], ["A", "C"])
@@ -185,6 +208,24 @@ class QuizPackageTests(unittest.TestCase):
                 self.assertEqual(image.status_code, 200)
                 self.assertEqual(image.content, QUESTION_IMAGE)
                 self.assertEqual(image.headers["content-type"], "image/png")
+
+    def test_rename_question_file_preserves_package_and_extension(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            package = make_package()
+            with (
+                patch("services.question_files.QUESTION_FILES_DIR", root / "files"),
+                patch("services.question_files.QUESTION_FILES_INDEX", root / "files.json"),
+            ):
+                saved = save_question_file(package, "physics.quiz")
+
+                renamed = rename_question_file(saved["id"], "advanced.physics")
+
+                self.assertEqual(renamed["name"], "advanced.physics.quiz")
+                self.assertEqual(get_question_file(saved["id"]), (renamed, package))
+                with self.assertRaises(ValueError):
+                    rename_question_file(saved["id"], "advanced.zip")
+                self.assertEqual(list_question_files(), [renamed])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 const state = {
   questionFiles: [],
   selectedFileId: null,
-  confirmedFile: null,
+  selectedFile: null,
   questions: [],
   answers: {},          // { index: answerRecord }
   currentIndex: 0,
@@ -82,9 +82,9 @@ async function loadQuestionFiles() {
     }
 
     state.questionFiles = files
-    if (!files.some(file => file.id === state.selectedFileId)) {
+    state.selectedFile = files.find(file => file.id === state.selectedFileId) || null
+    if (!state.selectedFile) {
       state.selectedFileId = null
-      state.confirmedFile = null
     }
     renderQuestionFiles()
   } catch (error) {
@@ -105,6 +105,8 @@ function renderQuestionFiles() {
 
   state.questionFiles.forEach(file => {
     const item = document.createElement("li")
+    const row = document.createElement("div")
+    row.className = "question-file-row"
     const button = document.createElement("button")
     button.type = "button"
     button.className = "question-file-option"
@@ -115,29 +117,27 @@ function renderQuestionFiles() {
     info.className = "question-file-info"
     const title = document.createElement("span")
     title.className = "question-file-title"
-    title.textContent = file.title
-    const filename = document.createElement("span")
-    filename.className = "question-file-name"
-    filename.textContent = file.name
-    info.append(title, filename)
-    if (file.description) {
-      const description = document.createElement("span")
-      description.className = "question-file-description"
-      description.textContent = file.description
-      info.appendChild(description)
-    }
+    title.textContent = file.name
+    info.append(title)
     const size = document.createElement("span")
     size.className = "question-file-size"
     size.textContent = formatFileSize(file.size)
 
     button.append(info, size)
     button.addEventListener("click", () => selectQuestionFile(file.id))
-    item.appendChild(button)
+    const renameButton = document.createElement("button")
+    renameButton.type = "button"
+    renameButton.className = "btn-ghost question-file-rename"
+    renameButton.textContent = "Đổi tên"
+    renameButton.setAttribute("aria-label", `Đổi tên ${file.name}`)
+    renameButton.addEventListener("click", () => renameQuestionFile(file.id))
+
+    row.append(button, renameButton)
+    item.appendChild(row)
     list.appendChild(item)
   })
 
-  document.getElementById("confirm-file-button").disabled = !state.selectedFileId
-  document.getElementById("start-quiz-button").disabled = !state.confirmedFile
+  document.getElementById("start-quiz-button").disabled = !state.selectedFile
 }
 
 function formatFileSize(bytes) {
@@ -148,22 +148,39 @@ function formatFileSize(bytes) {
 
 function selectQuestionFile(fileId) {
   state.selectedFileId = fileId
-  state.confirmedFile = null
-  document.getElementById("confirmed-file").classList.add("hidden")
+  state.selectedFile = state.questionFiles.find(file => file.id === fileId) || null
   clearError("doc-error")
   renderQuestionFiles()
 }
 
-function confirmSelectedFile() {
-  const file = state.questionFiles.find(item => item.id === state.selectedFileId)
-  if (!file) return showError("doc-error", "Vui lòng chọn một file trong danh sách")
+async function renameQuestionFile(fileId) {
+  const file = state.questionFiles.find(item => item.id === fileId)
+  if (!file) return
 
-  state.confirmedFile = file
-  const confirmation = document.getElementById("confirmed-file")
-  confirmation.textContent = `Đã xác nhận: ${file.title}`
-  confirmation.classList.remove("hidden")
-  document.getElementById("start-quiz-button").disabled = false
+  const name = prompt("Tên mới (phần mở rộng .quiz hoặc .zip sẽ được giữ):", file.name)
+  if (name === null) return
+
   clearError("doc-error")
+  try {
+    const res = await api(`/question-files/${encodeURIComponent(fileId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      showError("doc-error", data.detail || "Không thể đổi tên file")
+      return
+    }
+
+    state.questionFiles = state.questionFiles.map(item => item.id === fileId ? data : item)
+    if (state.selectedFile?.id === fileId) {
+      state.selectedFile = data
+    }
+    renderQuestionFiles()
+    showToast("Đã đổi tên file")
+  } catch (error) {
+    showError("doc-error", `Không thể đổi tên file: ${error.message}`)
+  }
 }
 
 async function uploadQuestionFile(input) {
@@ -186,7 +203,7 @@ async function uploadQuestionFile(input) {
     }
 
     state.selectedFileId = data.id
-    state.confirmedFile = null
+    state.selectedFile = data
     await loadQuestionFiles()
     showToast("Đã lưu gói câu hỏi")
   } catch (error) {
@@ -235,7 +252,7 @@ function normalizeQuizQuestion(question, index) {
 
 async function startDocQuiz() {
   clearError("doc-error")
-  if (!state.confirmedFile) return showError("doc-error", "Hãy chọn và xác nhận file câu hỏi trước")
+  if (!state.selectedFile) return showError("doc-error", "Vui lòng chọn một file câu hỏi")
   const timeLimit = getTimeLimit()
   if (timeLimit === undefined) return showError("doc-error", "Nhập thời gian từ 1 phút trở lên hoặc chọn không giới hạn")
 
@@ -244,7 +261,7 @@ async function startDocQuiz() {
   btn.disabled = true
 
   try {
-    const res = await api(`/quiz/from-file/${encodeURIComponent(state.confirmedFile.id)}`, { method: "POST" })
+    const res = await api(`/quiz/from-file/${encodeURIComponent(state.selectedFile.id)}`, { method: "POST" })
     const data = await res.json()
     if (!res.ok) return showError("doc-error", data.detail || "Không thể đọc file câu hỏi")
     initQuiz(data.questions.map(normalizeQuizQuestion), timeLimit)
@@ -252,7 +269,7 @@ async function startDocQuiz() {
     showError("doc-error", `Không thể đọc file câu hỏi: ${error.message}`)
   } finally {
     btn.textContent = "Bắt đầu làm bài →"
-    btn.disabled = !state.confirmedFile
+    btn.disabled = !state.selectedFile
   }
 }
 
@@ -369,7 +386,7 @@ function renderMarkdown(text, inline = false) {
 
 function mediaUrl(imagePath) {
   const path = imagePath.split("/").map(encodeURIComponent).join("/")
-  return `/question-files/${encodeURIComponent(state.confirmedFile.id)}/media/${path}`
+  return `/question-files/${encodeURIComponent(state.selectedFile.id)}/media/${path}`
 }
 
 function renderImages(images) {
@@ -410,8 +427,14 @@ function renderQuestion(index) {
     q.options.forEach((opt, i) => {
       let cls = "option"
       if (existing) {
-        if (q.correct_answers.includes(i)) cls += " correct"
-        else if (existing.selectedIndices.includes(i)) cls += " wrong"
+        const selected = existing.selectedIndices.includes(i)
+        if (state.isFinished) {
+          if (selected) cls += q.correct_answers.includes(i) ? " correct" : " wrong"
+        } else if (q.correct_answers.includes(i)) {
+          cls += " correct"
+        } else if (selected) {
+          cls += " wrong"
+        }
       } else if (state.selectedOptions.includes(i)) {
         cls += " selected"
       }
@@ -692,7 +715,7 @@ function resetQuizView() {
   timer.classList.remove("warning")
   timer.textContent = "00:00"
   setSetupLocked(false)
-  document.getElementById("start-quiz-button").disabled = !state.confirmedFile
+  document.getElementById("start-quiz-button").disabled = !state.selectedFile
 }
 
 // ── Quit ──────────────────────────────────────────────

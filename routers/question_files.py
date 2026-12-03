@@ -3,8 +3,13 @@ import mimetypes
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
 
-from models.schemas import QuestionFileInfo
-from services.question_files import get_question_media, list_question_files, save_question_file
+from models.schemas import QuestionFileInfo, QuestionFileRename
+from services.question_files import (
+    get_question_media,
+    list_question_files,
+    rename_question_file,
+    save_question_file,
+)
 
 router = APIRouter(prefix="/question-files", tags=["question files"])
 
@@ -22,6 +27,17 @@ async def upload_question_file(file: UploadFile = File(...)):
         return save_question_file(await file.read(), file.filename)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@router.patch("/{file_id}", response_model=QuestionFileInfo)
+def rename_question_file_endpoint(file_id: str, request: QuestionFileRename):
+    try:
+        renamed = rename_question_file(file_id, request.name)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if not renamed:
+        raise HTTPException(status_code=404, detail="Question file not found")
+    return renamed
 
 
 @router.get("/{file_id}/media/{asset_path:path}")

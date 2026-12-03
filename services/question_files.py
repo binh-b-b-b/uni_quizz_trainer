@@ -71,6 +71,55 @@ def save_question_file(file_bytes: bytes, filename: str) -> dict:
     }
 
 
+def rename_question_file(file_id: str, new_name: str) -> dict | None:
+    try:
+        normalized_id = str(uuid.UUID(file_id))
+    except ValueError:
+        return None
+
+    name = Path(new_name.strip().replace("\\", "/")).name
+    if not name:
+        raise ValueError("A filename is required")
+
+    records = _read_index()
+    for record in records:
+        if record.get("id") != normalized_id:
+            continue
+
+        extension = record.get("extension")
+        if extension not in ALLOWED_EXTENSIONS:
+            return None
+        if not (QUESTION_FILES_DIR / f"{normalized_id}{extension}").is_file():
+            return None
+
+        supplied_extension = Path(name).suffix.lower()
+        if supplied_extension in ALLOWED_EXTENSIONS:
+            if supplied_extension != extension:
+                raise ValueError(f"Filename must keep the {extension} extension")
+            stem = name[:-len(supplied_extension)]
+        else:
+            stem = name
+
+        stem = stem.rstrip(". ")
+        if not stem or any(character in '<>:"|?*' or ord(character) < 32 for character in stem):
+            raise ValueError("Filename contains invalid characters")
+
+        record["name"] = f"{stem}{extension}"
+        QUESTION_FILES_INDEX.write_text(
+            json.dumps(records, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return {
+            "id": normalized_id,
+            "name": record["name"],
+            "title": record["title"],
+            "description": record["description"],
+            "size": record["size"],
+        }
+
+    return None
+
+
 def get_question_file(file_id: str) -> tuple[dict, bytes] | None:
     try:
         normalized_id = str(uuid.UUID(file_id))

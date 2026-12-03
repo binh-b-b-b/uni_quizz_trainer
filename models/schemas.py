@@ -38,3 +38,7 @@ class QuestionFileInfo(BaseModel):
     title: str
     description: str
     size: int
+
+
+class QuestionFileRename(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
