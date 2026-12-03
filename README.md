@@ -23,6 +23,9 @@ chọn thời gian (nếu cần), rồi bắt đầu làm bài. Chỉ các file 
 cấu trúc gói hợp lệ mới được lưu. File được lưu trong `question_files/` và
 không đưa vào Git.
 
+Nút **Xóa vĩnh viễn** sẽ xóa bộ câu hỏi khỏi thư viện và ổ đĩa; thao tác này
+không thể hoàn tác.
+
 ## Định dạng gói câu hỏi
 
 Mỗi file `.quiz` hoặc `.zip` là một ZIP, chỉ gồm `questions.json` và thư mục
@@ -90,10 +93,9 @@ routers/
 
 services/
   quiz_package.py        Validates ZIP packages and extracts questions/media
-  question_files.py      Stores, lists, renames, and archives deleted question files
+  question_files.py      Stores, lists, renames, and permanently deletes question files
 
 question_files/          Uploaded question packages
-deleted questions/       Archived packages removed from the library (created when needed)
 
 models/
   schemas.py             Pydantic models for all request/response shapes

@@ -169,9 +169,7 @@ class QuizPackageTests(unittest.TestCase):
             root = Path(temp_dir)
             with (
                 patch("services.question_files.QUESTION_FILES_DIR", root / "files"),
-                patch("services.question_files.QUESTION_FILES_INDEX", root / "files.json"),
-                patch("services.question_files.DELETED_QUESTION_FILES_DIR", root / "deleted questions"),
-                TestClient(app) as client,
+                patch("services.question_files.QUESTION_FILES_INDEX", root / "files.json"),                TestClient(app) as client,
             ):
                 package_bytes = make_package()
                 upload = client.post(
@@ -214,9 +212,8 @@ class QuizPackageTests(unittest.TestCase):
                 deletion = client.delete(f"/question-files/{file_id}")
                 self.assertEqual(deletion.status_code, 204)
                 self.assertEqual(client.get("/question-files/").json(), [])
-                archived_files = list((root / "deleted questions").iterdir())
-                self.assertEqual(len(archived_files), 1)
-                self.assertEqual(archived_files[0].read_bytes(), package_bytes)
+                self.assertFalse((root / "files" / f"{file_id}.quiz").exists())
+                self.assertFalse((root / "deleted questions").exists())
                 self.assertEqual(
                     client.get(f"/question-files/{file_id}/media/media/q001_question.png").status_code,
                     404,

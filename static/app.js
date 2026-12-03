@@ -175,7 +175,7 @@ async function renameSelectedQuestionFile() {
 
 async function deleteSelectedQuestionFile() {
   const file = state.selectedFile
-  if (!file || !confirm(`Xóa bộ câu hỏi "${file.name}"?`)) return
+  if (!file || !confirm(`Xóa vĩnh viễn bộ câu hỏi "${file.name}"? Thao tác này không thể hoàn tác.`)) return
 
   const previousFiles = state.questionFiles
   const previousSelectedFileId = state.selectedFileId
@@ -203,7 +203,7 @@ async function deleteSelectedQuestionFile() {
       return
     }
 
-    showToast("Đã xóa bộ câu hỏi")
+    showToast("Đã xóa vĩnh viễn bộ câu hỏi")
   } catch (error) {
     restoreSelection()
     showError("doc-error", `Không thể xóa bộ câu hỏi: ${error.message}`)
