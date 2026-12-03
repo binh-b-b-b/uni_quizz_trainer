@@ -3,13 +3,13 @@ const state = {
   questionFiles: [],
   selectedFileId: null,
   confirmedFile: null,
-  quizTitle: "",
   questions: [],
   answers: {},          // { index: answerRecord }
   currentIndex: 0,
   selectedOptions: [],  // for current question (multi-answer support)
   timerInterval: null,
   timeLeft: null,
+  isFinished: false,
 }
 
 const API = ""   // same origin
@@ -51,12 +51,23 @@ function clearError(id) {
   if (el) el.classList.add("hidden")
 }
 
-// ── Page switching ────────────────────────────────────
+function setSetupLocked(locked) {
+  const setup = document.getElementById("setup-controls")
+  setup.inert = locked
+  setup.classList.toggle("inert", locked)
+}
 
-function switchPage(name) {
-  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"))
-  const page = document.getElementById(`page-${name}`)
-  if (page) page.classList.add("active")
+function showQuestionView() {
+  document.getElementById("quiz-placeholder").classList.add("hidden")
+  document.getElementById("question-area").classList.remove("hidden")
+  document.getElementById("nav-result-score").classList.add("hidden")
+  document.getElementById("question-nav-empty").classList.add("hidden")
+  document.getElementById("question-nav").classList.remove("hidden")
+  document.getElementById("finish-exam-button").classList.remove("hidden")
+  document.getElementById("start-quiz-button").classList.add("hidden")
+  document.getElementById("post-quiz-actions").classList.add("hidden")
+  document.getElementById("quit-quiz-button").classList.remove("hidden")
+  setSetupLocked(true)
 }
 
 // ── Question file library ─────────────────────────────
@@ -236,7 +247,6 @@ async function startDocQuiz() {
     const res = await api(`/quiz/from-file/${encodeURIComponent(state.confirmedFile.id)}`, { method: "POST" })
     const data = await res.json()
     if (!res.ok) return showError("doc-error", data.detail || "Không thể đọc file câu hỏi")
-    state.quizTitle = data.title
     initQuiz(data.questions.map(normalizeQuizQuestion), timeLimit)
   } catch (error) {
     showError("doc-error", `Không thể đọc file câu hỏi: ${error.message}`)
@@ -290,11 +300,12 @@ function initQuiz(questions, timeLimit) {
   state.answers      = {}
   state.currentIndex = 0
   state.selectedOptions = []
+  state.isFinished = false
 
+  showQuestionView()
   buildSidebar()
   renderQuestion(0)
   startTimer(timeLimit)
-  switchPage("quiz")
 }
 
 // ── Sidebar ───────────────────────────────────────────
@@ -314,14 +325,27 @@ function buildSidebar() {
 function updateSidebar() {
   document.querySelectorAll(".nav-btn").forEach((btn, i) => {
     btn.className = "nav-btn"
+    if (state.answers[i] !== undefined) {
+      const status = state.isFinished
+        ? (state.answers[i].isCorrect === true ? "correct" : "wrong")
+        : "answered"
+      btn.classList.add(status)
+    }
     if (i === state.currentIndex) btn.classList.add("current")
-    else if (state.answers[i] !== undefined) btn.classList.add("answered")
   })
 }
 
 // ── Navigation ────────────────────────────────────────
 
 function navigateTo(index) {
+  if (state.isFinished) {
+    state.currentIndex = index
+    state.selectedOptions = []
+    renderQuestion(index)
+    updateSidebar()
+    return
+  }
+
   state.currentIndex = index
   state.selectedOptions = []
   renderQuestion(index)
@@ -402,7 +426,9 @@ function renderQuestion(index) {
 
     if (existing) {
       html += explanationHTML(q, existing)
-      html += `<button class="btn-primary" onclick="nextQuestion()">Next →</button>`
+      if (!state.isFinished) {
+        html += `<button class="btn-primary" onclick="nextQuestion()">Next →</button>`
+      }
     } else {
       html += `<button class="btn-primary" id="submit-btn"
         onclick="submitMC()" ${state.selectedOptions.length === 0 ? "disabled" : ""}>
@@ -561,94 +587,56 @@ function updateTimerDisplay() {
   document.getElementById("timer-display").textContent = `${m}:${s}`
 }
 
-function onTimeExpired() {
-  // Auto-submit all unanswered questions as blank/wrong
+function recordUnansweredQuestions() {
   state.questions.forEach((q, i) => {
     if (state.answers[i] === undefined) {
+      const correctIndices = q.correct_answers || []
       state.answers[i] = {
         question: q.question,
-        questionImages: q.questionImages,
-        correctAnswerImages: q.correct_answers.flatMap(index => q.optionImages[index]),
-        explanationImages: q.explanationImages,
+        questionImages: q.questionImages || [],
+        correctAnswerImages: correctIndices.flatMap(index => q.optionImages[index] || []),
+        explanationImages: q.explanationImages || [],
         type: q.type,
         userAnswer: "(no answer)",
-        correctAnswer: q.correct_answers?.map(j => q.options[j]).join(", ") || q.sample_answer || "",
+        correctAnswer: correctIndices.map(index => q.options[index]).join(", ") || q.sample_answer || "",
         selectedIndices: [],
         isCorrect: false,
-        explanation: q.explanation,
+        explanation: q.explanation || "",
       }
     }
   })
+}
+
+function onTimeExpired() {
+  recordUnansweredQuestions()
   showToast("Time's up!")
   setTimeout(finishQuiz, 1200)
 }
 
-// ── Finish & Results ──────────────────────────────────
+// ── Finish quiz ───────────────────────────────────────
 
 function finishQuiz() {
   stopTimer()
-  const answers = Object.values(state.answers)
-  const score   = answers.filter(a => a.isCorrect).length
-  const total   = answers.length
-  const percentage = Math.round((score / total) * 100)
-
-  const result = {
-    topic: state.quizTitle || state.confirmedFile?.title || "Quiz",
-    difficulty: "—",
-    type: "From file",
-    score, total, percentage,
-    answers: answers.map(a => ({
-      question: a.question,
-      questionImages: a.questionImages || [],
-      userAnswerImages: a.userAnswerImages || [],
-      correctAnswerImages: a.correctAnswerImages || [],
-      explanationImages: a.explanationImages || [],
-      type: a.type,
-      user_answer: a.userAnswer,
-      correct_answer: a.correctAnswer,
-      is_correct: a.isCorrect ?? false,
-      explanation: a.explanation,
-    }))
-  }
-
-  showResults(result)
+  const timer = document.getElementById("timer-display")
+  timer.classList.add("hidden")
+  timer.classList.remove("warning")
+  recordUnansweredQuestions()
+  state.isFinished = true
+  const answers = state.questions.map((_, index) => state.answers[index])
+  const score   = answers.filter(answer => answer.isCorrect === true).length
+  const total   = state.questions.length
+  updateSidebar()
+  showQuizSummary({ score, total })
 }
 
-function showResults(result) {
-  const grade =
-    result.percentage >= 90 ? { label: "Excellent!",   color: "#22c55e" } :
-    result.percentage >= 70 ? { label: "Good job!",    color: "#3b82f6" } :
-    result.percentage >= 50 ? { label: "Keep going!",  color: "#f59e0b" } :
-                              { label: "Need practice", color: "#ef4444" }
-
-  document.getElementById("results-hero").innerHTML = `
-    <p class="grade-label" style="color:${grade.color}">${grade.label}</p>
-    <p class="score-big">${result.score}<span>/${result.total}</span></p>
-    <p class="score-pct">${result.percentage}% correct</p>
-    <p class="result-meta">${escapeHtml(result.topic)} · ${escapeHtml(result.type)}</p>
-  `
-
-  const review = result.answers.map((a, i) => `
-    <div class="review-item ${a.is_correct ? 'correct' : 'wrong'}">
-      <div class="review-header">
-        <span class="review-icon">${a.is_correct ? "✓" : "✗"}</span>
-        <div class="review-question-content">
-          <div class="review-question">${i + 1}. ${renderMarkdown(a.question)}</div>
-          ${renderImages(a.questionImages || [])}
-        </div>
-      </div>
-      <div class="review-body">
-        <p><span class="rl">Your answer:</span> ${renderMarkdown(a.user_answer)}</p>
-        ${renderImages(a.userAnswerImages || [])}
-        ${!a.is_correct ? `<p><span class="rl">Correct:</span> ${renderMarkdown(a.correct_answer)}</p>${renderImages(a.correctAnswerImages || [])}` : ""}
-        <div>${renderMarkdown(a.explanation)}${renderImages(a.explanationImages || [])}</div>
-      </div>
-    </div>
-  `).join("")
-
-  document.getElementById("results-review").innerHTML = `<h2>Review</h2>${review}`
-  typesetMath(document.getElementById("results-review"))
-  switchPage("results")
+function showQuizSummary(result) {
+  const navScore = document.getElementById("nav-result-score")
+  navScore.textContent = `Số câu đúng: ${result.score} / ${result.total}`
+  navScore.classList.remove("hidden")
+  document.getElementById("finish-exam-button").classList.add("hidden")
+  document.getElementById("post-quiz-actions").classList.remove("hidden")
+  document.getElementById("quit-quiz-button").classList.add("hidden")
+  renderQuestion(state.currentIndex)
 }
 
 // ── Retry wrong answers ───────────────────────────────
@@ -679,16 +667,42 @@ function retryWrongAnswers() {
   initQuiz(retryQuestions, null)
 }
 
+function resetQuizView() {
+  stopTimer()
+  state.questions = []
+  state.answers = {}
+  state.currentIndex = 0
+  state.selectedOptions = []
+  state.timeLeft = null
+  state.isFinished = false
+  document.getElementById("quiz-placeholder").classList.remove("hidden")
+  document.getElementById("question-area").classList.add("hidden")
+  document.getElementById("question-area").replaceChildren()
+  document.getElementById("question-nav").replaceChildren()
+  document.getElementById("question-nav").classList.add("hidden")
+  document.getElementById("question-nav-empty").classList.remove("hidden")
+  document.getElementById("nav-result-score").classList.add("hidden")
+  document.getElementById("finish-exam-button").classList.add("hidden")
+  document.getElementById("post-quiz-actions").classList.add("hidden")
+  document.getElementById("quit-quiz-button").classList.add("hidden")
+  document.getElementById("start-quiz-button").classList.remove("hidden")
+
+  const timer = document.getElementById("timer-display")
+  timer.classList.add("hidden")
+  timer.classList.remove("warning")
+  timer.textContent = "00:00"
+  setSetupLocked(false)
+  document.getElementById("start-quiz-button").disabled = !state.confirmedFile
+}
+
 // ── Quit ──────────────────────────────────────────────
 
 function confirmQuit() {
   if (confirm("Quit the quiz? Progress will be lost.")) {
-    stopTimer()
-    switchPage("setup")
+    resetQuizView()
   }
 }
 
-switchPage("setup")
 loadQuestionFiles()
 window.addEventListener("load", () => {
   const questionArea = document.getElementById("question-area")

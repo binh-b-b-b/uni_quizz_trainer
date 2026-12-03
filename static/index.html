@@ -10,73 +10,67 @@
 </head>
 <body>
 
-<!-- FILE SELECTION PAGE -->
-<div id="page-setup" class="page active">
-  <div class="setup-content">
-    <div id="source-doc">
-      <div class="field">
-        <div class="file-library-header">
-          <label>Files</label>
-          <button class="btn-ghost" type="button" onclick="document.getElementById('question-file-upload').click()">+ Thêm file</button>
-          <input id="question-file-upload" type="file" accept=".quiz,.zip" hidden onchange="uploadQuestionFile(this)" />
-        </div>
-        <ul id="question-file-list" class="question-file-list" aria-label="Danh sách file câu hỏi"></ul>
-      </div>
-      <div class="field file-selection-actions">
-        <button id="confirm-file-button" class="btn-secondary" type="button" onclick="confirmSelectedFile()" disabled>Xác nhận file đã chọn</button>
-        <p id="confirmed-file" class="file-confirmation hidden"></p>
-      </div>
-      <div class="field time-limit-field">
-        <label for="time-limit-minutes">Thời gian làm bài</label>
-        <div class="time-limit-controls">
-          <label class="unlimited-option">
-            <input id="unlimited-time" type="checkbox" checked onchange="toggleTimeLimit()" />
-            Không giới hạn
-          </label>
-          <div class="minutes-input">
-            <input id="time-limit-minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="Ví dụ: 25" disabled />
-            <span>phút</span>
+<div class="app-layout">
+  <aside class="setup-sidebar" aria-label="Chọn bộ đề">
+    <div class="setup-content">
+      <h1>Chọn bộ đề</h1>
+      <div id="setup-controls">
+        <div id="source-doc">
+          <div class="field">
+            <div class="file-library-header">
+              <label>Files</label>
+              <button class="btn-ghost" type="button" onclick="document.getElementById('question-file-upload').click()">+ Thêm file</button>
+              <input id="question-file-upload" type="file" accept=".quiz,.zip" hidden onchange="uploadQuestionFile(this)" />
+            </div>
+            <ul id="question-file-list" class="question-file-list" aria-label="Danh sách file câu hỏi"></ul>
           </div>
+          <div class="field file-selection-actions">
+            <button id="confirm-file-button" class="btn-secondary" type="button" onclick="confirmSelectedFile()" disabled>Xác nhận file đã chọn</button>
+            <p id="confirmed-file" class="file-confirmation hidden"></p>
+          </div>
+          <div class="field time-limit-field">
+            <label for="time-limit-minutes">Thời gian làm bài</label>
+            <div class="time-limit-controls">
+              <label class="unlimited-option">
+                <input id="unlimited-time" type="checkbox" checked onchange="toggleTimeLimit()" />
+                Không giới hạn
+              </label>
+              <div class="minutes-input">
+                <input id="time-limit-minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="Ví dụ: 25" disabled />
+                <span>phút</span>
+              </div>
+            </div>
+          </div>
+          <div id="doc-error" class="error-msg hidden"></div>
+          <button id="start-quiz-button" class="btn-primary" onclick="startDocQuiz()" disabled>Bắt đầu làm bài →</button>
         </div>
       </div>
-      <div id="doc-error" class="error-msg hidden"></div>
-      <button id="start-quiz-button" class="btn-primary" onclick="startDocQuiz()" disabled>Bắt đầu làm bài →</button>
-    </div>
-  </div>
-</div>
-
-<!-- QUIZ PAGE -->
-<div id="page-quiz" class="page">
-  <div class="quiz-layout">
-
-    <!-- Sidebar -->
-    <div class="sidebar">
-      <div class="sidebar-header">
-        <p class="sidebar-title">Questions</p>
-        <div id="timer-display" class="timer hidden">00:00</div>
+      <button id="finish-exam-button" class="btn-primary hidden" onclick="confirmFinish()">Kết thúc bài</button>
+      <div id="post-quiz-actions" class="post-quiz-actions hidden">
+        <button class="btn-primary" onclick="retryWrongAnswers()">Làm lại câu sai</button>
+        <button class="btn-secondary" onclick="resetQuizView()">Chọn bài mới</button>
       </div>
-      <div id="question-nav" class="question-nav"></div>
-      <button class="btn-primary" style="margin-top:auto" onclick="confirmFinish()">End Exam</button>
-<button class="btn-ghost quit-btn" onclick="confirmQuit()">✕ Quit</button>
     </div>
+  </aside>
 
-    <!-- Main question area -->
-    <div class="quiz-main">
-      <div id="question-area"></div>
+  <main class="quiz-main">
+    <div id="quiz-placeholder" class="quiz-placeholder">
+      <h2>Chọn và xác nhận một bộ đề</h2>
+      <p>Nội dung câu hỏi sẽ hiển thị tại đây sau khi bạn bắt đầu làm bài.</p>
     </div>
-  </div>
-</div>
+    <div id="question-area" class="hidden"></div>
+  </main>
 
-<!-- RESULTS PAGE -->
-<div id="page-results" class="page">
-  <div class="results-content">
-    <div id="results-hero"></div>
-    <div id="results-review"></div>
-    <div class="result-actions">
-      <button class="btn-primary" onclick="retryWrongAnswers()">Retry wrong answers</button>
-      <button class="btn-secondary" onclick="switchPage('setup')">New quiz</button>
+  <aside class="question-sidebar" aria-label="Điều hướng câu hỏi">
+    <div class="sidebar-header">
+      <p class="sidebar-title">Điều hướng câu hỏi</p>
+      <div id="timer-display" class="timer hidden">00:00</div>
     </div>
-  </div>
+    <div id="nav-result-score" class="nav-result-score hidden" aria-live="polite"></div>
+    <p id="question-nav-empty" class="question-nav-empty">Danh sách câu hỏi sẽ hiện ở đây.</p>
+    <div id="question-nav" class="question-nav hidden"></div>
+    <button id="quit-quiz-button" class="btn-ghost quit-btn hidden" onclick="confirmQuit()">✕ Thoát bài</button>
+  </aside>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
