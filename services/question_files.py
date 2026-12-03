@@ -1,0 +1,105 @@
+import json
+import uuid
+from pathlib import Path
+
+from services.quiz_package import load_quiz_package, read_package_media
+
+QUESTION_FILES_DIR = Path("question_files")
+QUESTION_FILES_INDEX = Path("question_files.json")
+ALLOWED_EXTENSIONS = {".quiz", ".zip"}
+
+
+def _read_index() -> list:
+    if not QUESTION_FILES_INDEX.exists():
+        return []
+    records = json.loads(QUESTION_FILES_INDEX.read_text(encoding="utf-8"))
+    if not isinstance(records, list):
+        raise ValueError("Question file index must contain a list")
+    return records
+
+
+def list_question_files() -> list:
+    files = []
+    for record in _read_index():
+        extension = record.get("extension")
+        if extension not in ALLOWED_EXTENSIONS:
+            continue
+        path = QUESTION_FILES_DIR / f"{record['id']}{extension}"
+        if path.is_file():
+            files.append({
+                "id": record["id"],
+                "name": record["name"],
+                "title": record["title"],
+                "description": record["description"],
+                "size": record["size"],
+            })
+    return files
+
+
+def save_question_file(file_bytes: bytes, filename: str) -> dict:
+    safe_name = Path(filename).name
+    extension = Path(safe_name).suffix.lower()
+    if not safe_name or extension not in ALLOWED_EXTENSIONS:
+        raise ValueError("Only .quiz and .zip packages are supported")
+
+    package = load_quiz_package(file_bytes)
+
+    file_id = str(uuid.uuid4())
+    QUESTION_FILES_DIR.mkdir(parents=True, exist_ok=True)
+    (QUESTION_FILES_DIR / f"{file_id}{extension}").write_bytes(file_bytes)
+
+    record = {
+        "id": file_id,
+        "name": safe_name,
+        "title": package.title,
+        "description": package.description,
+        "extension": extension,
+        "size": len(file_bytes),
+    }
+    records = _read_index()
+    records.insert(0, record)
+    QUESTION_FILES_INDEX.write_text(
+        json.dumps(records, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return {
+        "id": file_id,
+        "name": safe_name,
+        "title": package.title,
+        "description": package.description,
+        "size": len(file_bytes),
+    }
+
+
+def get_question_file(file_id: str) -> tuple[dict, bytes] | None:
+    try:
+        normalized_id = str(uuid.UUID(file_id))
+    except ValueError:
+        return None
+
+    for record in _read_index():
+        if record.get("id") != normalized_id:
+            continue
+        extension = record.get("extension")
+        if extension not in ALLOWED_EXTENSIONS:
+            return None
+        path = QUESTION_FILES_DIR / f"{normalized_id}{extension}"
+        if not path.is_file():
+            return None
+        metadata = {
+            "id": normalized_id,
+            "name": record["name"],
+            "title": record["title"],
+            "description": record["description"],
+            "size": record["size"],
+        }
+        return metadata, path.read_bytes()
+    return None
+
+
+def get_question_media(file_id: str, image_path: str) -> tuple[bytes, str] | None:
+    stored_file = get_question_file(file_id)
+    if not stored_file:
+        return None
+    _, file_bytes = stored_file
+    return read_package_media(file_bytes, image_path)

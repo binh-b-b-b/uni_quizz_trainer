@@ -1,21 +1,15 @@
 // ── State ────────────────────────────────────────────
 const state = {
-  token: localStorage.getItem("token") || null,
-  authMode: "login",
-  sourceMode: "ai",
-  difficulty: "easy",
-  questionType: "multiple-choice",
-  timerChoice: "None",
-  docTimerChoice: "None",
-  selectedFile: null,
+  questionFiles: [],
+  selectedFileId: null,
+  confirmedFile: null,
+  quizTitle: "",
   questions: [],
   answers: {},          // { index: answerRecord }
   currentIndex: 0,
   selectedOptions: [],  // for current question (multi-answer support)
   timerInterval: null,
   timeLeft: null,
-  lastResult: null,
-  charts: {},
 }
 
 const API = ""   // same origin
@@ -27,7 +21,6 @@ function api(path, options = {}) {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
       ...(options.headers || {}),
     },
   })
@@ -64,154 +57,193 @@ function switchPage(name) {
   document.querySelectorAll(".page").forEach(p => p.classList.remove("active"))
   const page = document.getElementById(`page-${name}`)
   if (page) page.classList.add("active")
-
-  if (name === "history")   loadHistory()
-  if (name === "analytics") loadAnalytics()
 }
 
-// ── Auth ─────────────────────────────────────────────
+// ── Question file library ─────────────────────────────
 
-function authTab(mode) {
-  state.authMode = mode
-  document.querySelectorAll(".tab-row .tab").forEach((t, i) => {
-    t.classList.toggle("active", (i === 0 && mode === "login") || (i === 1 && mode === "register"))
-  })
-  document.querySelector("#auth-form .btn-primary").textContent =
-    mode === "login" ? "Login" : "Register"
-  clearError("auth-error")
+async function loadQuestionFiles() {
+  try {
+    const res = await api("/question-files/")
+    const files = await res.json()
+    if (!res.ok) {
+      showError("doc-error", files.detail || "Không thể tải danh sách file")
+      return
+    }
+
+    state.questionFiles = files
+    if (!files.some(file => file.id === state.selectedFileId)) {
+      state.selectedFileId = null
+      state.confirmedFile = null
+    }
+    renderQuestionFiles()
+  } catch (error) {
+    showError("doc-error", `Không thể tải danh sách file: ${error.message}`)
+  }
 }
 
-async function submitAuth() {
-  const username = document.getElementById("auth-username").value.trim()
-  const password = document.getElementById("auth-password").value.trim()
-  clearError("auth-error")
+function renderQuestionFiles() {
+  const list = document.getElementById("question-file-list")
+  list.replaceChildren()
 
-  if (!username || !password) return showError("auth-error", "Please fill in both fields")
-
-  const endpoint = state.authMode === "login" ? "/auth/login" : "/auth/register"
-  const res = await api(endpoint, { method: "POST", body: JSON.stringify({ username, password }) })
-  const data = await res.json()
-
-  if (!res.ok) return showError("auth-error", data.detail || "Something went wrong")
-
-  if (state.authMode === "register") {
-    showToast("Account created! Please log in.")
-    authTab("login")
-    return
+  if (state.questionFiles.length === 0) {
+    const empty = document.createElement("li")
+    empty.className = "file-list-empty"
+    empty.textContent = "Chưa có file nào. Nhấn “+ Thêm file” để lưu file câu hỏi."
+    list.appendChild(empty)
   }
 
-  state.token = data.access_token
-  localStorage.setItem("token", state.token)
-  checkShareLink()
-  switchPage("setup")
-}
+  state.questionFiles.forEach(file => {
+    const item = document.createElement("li")
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "question-file-option"
+    button.classList.toggle("selected", file.id === state.selectedFileId)
+    button.setAttribute("aria-pressed", file.id === state.selectedFileId)
 
-function logout() {
-  state.token = null
-  localStorage.removeItem("token")
-  switchPage("auth")
-}
+    const info = document.createElement("span")
+    info.className = "question-file-info"
+    const title = document.createElement("span")
+    title.className = "question-file-title"
+    title.textContent = file.title
+    const filename = document.createElement("span")
+    filename.className = "question-file-name"
+    filename.textContent = file.name
+    info.append(title, filename)
+    if (file.description) {
+      const description = document.createElement("span")
+      description.className = "question-file-description"
+      description.textContent = file.description
+      info.appendChild(description)
+    }
+    const size = document.createElement("span")
+    size.className = "question-file-size"
+    size.textContent = formatFileSize(file.size)
 
-// ── Setup helpers ─────────────────────────────────────
-
-function setPill(btn, group) {
-  btn.closest(".pill-group").querySelectorAll(".pill").forEach(p => p.classList.remove("active"))
-  btn.classList.add("active")
-  if (group === "difficulty") state.difficulty = btn.textContent.trim()
-  if (group === "timer") state.timerChoice = btn.textContent.trim()
-  if (group === "doc-timer") state.docTimerChoice = btn.textContent.trim()
-}
-
-function setType(btn, type) {
-  document.querySelectorAll(".type-card").forEach(c => c.classList.remove("active"))
-  btn.classList.add("active")
-  state.questionType = type
-}
-
-function sourceTab(mode) {
-  state.sourceMode = mode
-  document.querySelectorAll(".source-tabs .tab").forEach((t, i) => {
-    t.classList.toggle("active", (i === 0 && mode === "ai") || (i === 1 && mode === "doc"))
+    button.append(info, size)
+    button.addEventListener("click", () => selectQuestionFile(file.id))
+    item.appendChild(button)
+    list.appendChild(item)
   })
-  document.getElementById("source-ai").classList.toggle("hidden", mode !== "ai")
-  document.getElementById("source-doc").classList.toggle("hidden", mode !== "doc")
+
+  document.getElementById("confirm-file-button").disabled = !state.selectedFileId
+  document.getElementById("start-quiz-button").disabled = !state.confirmedFile
 }
 
-function handleFileSelect(input) {
-  state.selectedFile = input.files[0] || null
-  const nameEl = document.getElementById("file-name")
-  if (state.selectedFile) {
-    nameEl.textContent = state.selectedFile.name
-    nameEl.classList.remove("hidden")
-  } else {
-    nameEl.classList.add("hidden")
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function selectQuestionFile(fileId) {
+  state.selectedFileId = fileId
+  state.confirmedFile = null
+  document.getElementById("confirmed-file").classList.add("hidden")
+  clearError("doc-error")
+  renderQuestionFiles()
+}
+
+function confirmSelectedFile() {
+  const file = state.questionFiles.find(item => item.id === state.selectedFileId)
+  if (!file) return showError("doc-error", "Vui lòng chọn một file trong danh sách")
+
+  state.confirmedFile = file
+  const confirmation = document.getElementById("confirmed-file")
+  confirmation.textContent = `Đã xác nhận: ${file.title}`
+  confirmation.classList.remove("hidden")
+  document.getElementById("start-quiz-button").disabled = false
+  clearError("doc-error")
+}
+
+async function uploadQuestionFile(input) {
+  const file = input.files[0]
+  if (!file) return
+
+  clearError("doc-error")
+  const button = document.querySelector(".file-library-header .btn-ghost")
+  button.disabled = true
+  button.textContent = "Đang lưu…"
+
+  try {
+    const formData = new FormData()
+    formData.append("file", file)
+    const res = await fetch(API + "/question-files/", { method: "POST", body: formData })
+    const data = await res.json()
+    if (!res.ok) {
+      showError("doc-error", data.detail || "Không thể lưu gói câu hỏi")
+      return
+    }
+
+    state.selectedFileId = data.id
+    state.confirmedFile = null
+    await loadQuestionFiles()
+    showToast("Đã lưu gói câu hỏi")
+  } catch (error) {
+    showError("doc-error", `Không thể lưu gói câu hỏi: ${error.message}`)
+  } finally {
+    input.value = ""
+    button.disabled = false
+    button.textContent = "+ Thêm file"
   }
+}
+
+function toggleTimeLimit() {
+  const unlimited = document.getElementById("unlimited-time").checked
+  const input = document.getElementById("time-limit-minutes")
+  input.disabled = unlimited
+  if (unlimited) input.value = ""
 }
 
 function getTimeLimit() {
-  const map = { "None": null, "10 min": 600, "20 min": 1200, "30 min": 1800 }
-  return map[state.timerChoice] ?? null
+  if (document.getElementById("unlimited-time").checked) return null
+  const minutes = Number(document.getElementById("time-limit-minutes").value)
+  if (!Number.isInteger(minutes) || minutes < 1) return undefined
+  return minutes * 60
 }
 
-// ── Start quiz (AI) ───────────────────────────────────
-
-async function startAIQuiz() {
-  const topic = document.getElementById("topic").value.trim()
-  clearError("setup-error")
-  if (!topic) return showError("setup-error", "Please enter a topic")
-
-  const count = parseInt(document.getElementById("count").value)
-  const body = {
-    topic,
-    difficulty: state.difficulty,
-    count,
-    type: state.questionType,
-    time_limit: getTimeLimit(),
+function normalizeQuizQuestion(question, index) {
+  const correctAnswers = new Set(question.correct_answers)
+  return {
+    id: index,
+    type: question.type,
+    tags: question.tags,
+    question: question.question.text,
+    questionImages: question.question.images,
+    options: question.options.map(option => option.text),
+    optionImages: question.options.map(option => option.images),
+    correct_answers: question.options
+      .map((option, optionIndex) => correctAnswers.has(option.id) ? optionIndex : null)
+      .filter(optionIndex => optionIndex !== null),
+    is_multi: question.type === "multiple_choice",
+    explanation: question.explanation?.text || "",
+    explanationImages: question.explanation?.images || [],
   }
-
-  const btn = document.querySelector("#source-ai .btn-primary")
-  btn.textContent = "Generating…"
-  btn.disabled = true
-
-  const res = await api("/quiz/generate", { method: "POST", body: JSON.stringify(body) })
-  const data = await res.json()
-
-  btn.textContent = "Generate Quiz →"
-  btn.disabled = false
-
-  if (!res.ok) return showError("setup-error", data.detail || "Failed to generate quiz")
-
-  initQuiz(data, getTimeLimit())
 }
 
-// ── Start quiz (Document) ─────────────────────────────
+// ── Start quiz from a saved question file ─────────────
 
 async function startDocQuiz() {
   clearError("doc-error")
-  if (!state.selectedFile) return showError("doc-error", "Please upload a file first")
+  if (!state.confirmedFile) return showError("doc-error", "Hãy chọn và xác nhận file câu hỏi trước")
+  const timeLimit = getTimeLimit()
+  if (timeLimit === undefined) return showError("doc-error", "Nhập thời gian từ 1 phút trở lên hoặc chọn không giới hạn")
 
-  const formData = new FormData()
-  formData.append("file", state.selectedFile)
-
-  const btn = document.querySelector("#source-doc .btn-primary")
-  btn.textContent = "Parsing…"
+  const btn = document.getElementById("start-quiz-button")
+  btn.textContent = "Đang đọc file…"
   btn.disabled = true
 
-  const res = await fetch(API + "/quiz/from-document", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${state.token}` },
-    body: formData,
-  })
-  const data = await res.json()
-
-  btn.textContent = "Start Quiz →"
-  btn.disabled = false
-
-  if (!res.ok) return showError("doc-error", data.detail || "Failed to parse document")
-
-  const map = { "None": null, "10 min": 600, "20 min": 1200, "30 min": 1800 }
-  const timeLimit = map[state.docTimerChoice] ?? null
-  initQuiz(data, timeLimit)
+  try {
+    const res = await api(`/quiz/from-file/${encodeURIComponent(state.confirmedFile.id)}`, { method: "POST" })
+    const data = await res.json()
+    if (!res.ok) return showError("doc-error", data.detail || "Không thể đọc file câu hỏi")
+    state.quizTitle = data.title
+    initQuiz(data.questions.map(normalizeQuizQuestion), timeLimit)
+  } catch (error) {
+    showError("doc-error", `Không thể đọc file câu hỏi: ${error.message}`)
+  } finally {
+    btn.textContent = "Bắt đầu làm bài →"
+    btn.disabled = !state.confirmedFile
+  }
 }
 
 // ── Quiz initialisation ───────────────────────────────
@@ -233,6 +265,7 @@ function shuffleQuestions(questions) {
     // Track which indices are correct before shuffling
     const indexed = q.options.map((opt, i) => ({
       opt,
+      images: q.optionImages[i],
       isCorrect: q.correct_answers.includes(i)
     }))
 
@@ -246,6 +279,7 @@ function shuffleQuestions(questions) {
     return {
       ...q,
       options: shuffled.map(item => item.opt),
+      optionImages: shuffled.map(item => item.images),
       correct_answers: newCorrectAnswers
     }
   })
@@ -294,6 +328,39 @@ function navigateTo(index) {
   updateSidebar()
 }
 
+function escapeHtml(text) {
+  const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
+  return String(text).replace(/[&<>"']/g, character => entities[character])
+}
+
+function renderMarkdown(text, inline = false) {
+  const source = text || ""
+  const fallback = escapeHtml(source).replace(/\n/g, inline ? " " : "<br>")
+  if (!window.marked || !window.DOMPurify) return fallback
+  const html = inline
+    ? window.marked.parseInline(source)
+    : window.marked.parse(source, { breaks: true })
+  return window.DOMPurify.sanitize(html)
+}
+
+function mediaUrl(imagePath) {
+  const path = imagePath.split("/").map(encodeURIComponent).join("/")
+  return `/question-files/${encodeURIComponent(state.confirmedFile.id)}/media/${path}`
+}
+
+function renderImages(images) {
+  return images.map(imagePath =>
+    `<img class="question-image" src="${escapeHtml(mediaUrl(imagePath))}" alt="" loading="lazy">`
+  ).join("")
+}
+
+function typesetMath(element) {
+  if (window.MathJax?.typesetPromise) {
+    window.MathJax.typesetClear?.([element])
+    window.MathJax.typesetPromise([element]).catch(error => console.error("Math rendering failed", error))
+  }
+}
+
 // ── Render question ───────────────────────────────────
 
 function renderQuestion(index) {
@@ -301,9 +368,9 @@ function renderQuestion(index) {
   const area = document.getElementById("question-area")
   const existing = state.answers[index]
 
-  let html = `<span class="q-type-badge">${q.type}</span>`
-  if (q.is_multi) html += `<span class="q-multi-badge">Select all correct</span>`
-  html += `<p class="q-text">${q.question}</p>`
+  const typeLabel = q.type === "multiple_choice" ? "Chọn nhiều đáp án" : "Chọn một đáp án"
+  let html = `<span class="q-type-badge">${typeLabel}</span>`
+  html += `<div class="q-text">${renderMarkdown(q.question)}${renderImages(q.questionImages)}</div>`
 
   if (q.type === "open-ended") {
     const saved = existing ? existing.userAnswer : ""
@@ -327,7 +394,8 @@ function renderQuestion(index) {
       const letter = String.fromCharCode(65 + i)
       const disabled = existing ? "disabled" : ""
       html += `<button class="${cls}" ${disabled} onclick="toggleOption(${i})">
-        <span class="opt-letter">${letter}</span>${opt}
+        <span class="opt-letter">${letter}</span>
+        <span class="option-content">${renderMarkdown(opt, true)}${renderImages(q.optionImages[i])}</span>
       </button>`
     })
     html += `</div>`
@@ -344,14 +412,18 @@ function renderQuestion(index) {
   }
 
   area.innerHTML = html
+  typesetMath(area)
 }
 
 function explanationHTML(q, record) {
+  const correctAnswers = q.correct_answers.map(index =>
+    `<span class="correct-answer-option">${renderMarkdown(q.options[index], true)}${renderImages(q.optionImages[index])}</span>`
+  ).join("")
   return `<div class="explanation">
     <p class="exp-label">Explanation</p>
-    <p>${q.explanation}</p>
+    <div class="explanation-content">${renderMarkdown(q.explanation)}${renderImages(q.explanationImages)}</div>
     ${record && !record.isCorrect && q.type !== "open-ended"
-      ? `<p style="margin-top:8px"><span class="rl">Correct answer:</span> ${q.correct_answers.map(i => q.options[i]).join(", ")}</p>`
+      ? `<div class="correct-answer-review"><span class="rl">Correct answer:</span>${correctAnswers}</div>`
       : ""}
   </div>`
 }
@@ -392,6 +464,10 @@ function submitMC() {
 
   const record = {
     question: q.question,
+    questionImages: q.questionImages,
+    userAnswerImages: selected.flatMap(index => q.optionImages[index]),
+    correctAnswerImages: correct.flatMap(index => q.optionImages[index]),
+    explanationImages: q.explanationImages,
     type: q.type,
     userAnswer: selected.map(i => q.options[i]).join(", "),
     correctAnswer: correct.map(i => q.options[i]).join(", "),
@@ -411,6 +487,8 @@ function submitOpenEnded() {
   const q = state.questions[state.currentIndex]
   state.answers[state.currentIndex] = {
     question: q.question,
+    questionImages: q.questionImages,
+    explanationImages: q.explanationImages,
     type: "open-ended",
     userAnswer: text,
     correctAnswer: q.sample_answer,
@@ -489,6 +567,9 @@ function onTimeExpired() {
     if (state.answers[i] === undefined) {
       state.answers[i] = {
         question: q.question,
+        questionImages: q.questionImages,
+        correctAnswerImages: q.correct_answers.flatMap(index => q.optionImages[index]),
+        explanationImages: q.explanationImages,
         type: q.type,
         userAnswer: "(no answer)",
         correctAnswer: q.correct_answers?.map(j => q.options[j]).join(", ") || q.sample_answer || "",
@@ -504,7 +585,7 @@ function onTimeExpired() {
 
 // ── Finish & Results ──────────────────────────────────
 
-async function finishQuiz() {
+function finishQuiz() {
   stopTimer()
   const answers = Object.values(state.answers)
   const score   = answers.filter(a => a.isCorrect).length
@@ -512,12 +593,16 @@ async function finishQuiz() {
   const percentage = Math.round((score / total) * 100)
 
   const result = {
-    topic: document.getElementById("topic")?.value || "Document quiz",
-    difficulty: state.difficulty,
-    type: state.questionType,
+    topic: state.quizTitle || state.confirmedFile?.title || "Quiz",
+    difficulty: "—",
+    type: "From file",
     score, total, percentage,
     answers: answers.map(a => ({
       question: a.question,
+      questionImages: a.questionImages || [],
+      userAnswerImages: a.userAnswerImages || [],
+      correctAnswerImages: a.correctAnswerImages || [],
+      explanationImages: a.explanationImages || [],
       type: a.type,
       user_answer: a.userAnswer,
       correct_answer: a.correctAnswer,
@@ -525,10 +610,6 @@ async function finishQuiz() {
       explanation: a.explanation,
     }))
   }
-
-  // Save to history
-  const res = await api("/history/save", { method: "POST", body: JSON.stringify(result) })
-  if (res.ok) state.lastResult = await res.json()
 
   showResults(result)
 }
@@ -544,25 +625,29 @@ function showResults(result) {
     <p class="grade-label" style="color:${grade.color}">${grade.label}</p>
     <p class="score-big">${result.score}<span>/${result.total}</span></p>
     <p class="score-pct">${result.percentage}% correct</p>
-    <p class="result-meta">${result.topic} · ${result.difficulty} · ${result.type}</p>
-    <button class="btn-ghost" style="margin:12px auto 0;display:block" onclick="copyShareLink()">Share this quiz ↗</button>
+    <p class="result-meta">${escapeHtml(result.topic)} · ${escapeHtml(result.type)}</p>
   `
 
   const review = result.answers.map((a, i) => `
     <div class="review-item ${a.is_correct ? 'correct' : 'wrong'}">
       <div class="review-header">
         <span class="review-icon">${a.is_correct ? "✓" : "✗"}</span>
-        <p class="review-question">${i + 1}. ${a.question}</p>
+        <div class="review-question-content">
+          <div class="review-question">${i + 1}. ${renderMarkdown(a.question)}</div>
+          ${renderImages(a.questionImages || [])}
+        </div>
       </div>
       <div class="review-body">
-        <p><span class="rl">Your answer:</span> ${a.user_answer}</p>
-        ${!a.is_correct ? `<p><span class="rl">Correct:</span> ${a.correct_answer}</p>` : ""}
-        <p>${a.explanation}</p>
+        <p><span class="rl">Your answer:</span> ${renderMarkdown(a.user_answer)}</p>
+        ${renderImages(a.userAnswerImages || [])}
+        ${!a.is_correct ? `<p><span class="rl">Correct:</span> ${renderMarkdown(a.correct_answer)}</p>${renderImages(a.correctAnswerImages || [])}` : ""}
+        <div>${renderMarkdown(a.explanation)}${renderImages(a.explanationImages || [])}</div>
       </div>
     </div>
   `).join("")
 
   document.getElementById("results-review").innerHTML = `<h2>Review</h2>${review}`
+  typesetMath(document.getElementById("results-review"))
   switchPage("results")
 }
 
@@ -603,175 +688,9 @@ function confirmQuit() {
   }
 }
 
-// ── History ───────────────────────────────────────────
-
-async function loadHistory() {
-  const res = await api("/history/")
-  const records = res.ok ? await res.json() : []
-  const list = document.getElementById("history-list")
-
-  if (!records.length) {
-    list.innerHTML = `<p class="empty-state">No quizzes yet. Go take one!</p>`
-    return
-  }
-
-  list.innerHTML = records.map(r => `
-    <div class="history-card">
-      <div class="history-summary" onclick="toggleHistory('${r.id}')">
-        <div class="hs-left">
-          <p class="hs-topic">${r.topic}</p>
-          <p class="hs-meta">${r.difficulty} · ${r.type} · ${r.date.slice(0,10)}</p>
-        </div>
-        <div class="hs-right">
-          <span class="hs-score" style="color:${r.percentage>=70?'#22c55e':r.percentage>=50?'#f59e0b':'#ef4444'}">${r.percentage}%</span>
-          <span class="hs-expand" id="exp-${r.id}">▼</span>
-        </div>
-      </div>
-      <div id="detail-${r.id}" class="history-detail hidden">
-        <p class="hd-score">${r.score}/${r.total} correct</p>
-        ${r.answers.map(a => `
-          <div class="hd-answer ${a.is_correct ? 'correct' : 'wrong'}">
-            <span>${a.is_correct ? "✓" : "✗"}</span>
-            <span>${a.question}</span>
-          </div>
-        `).join("")}
-        <div class="export-btns">
-          <a href="/history/${r.id}/export/pdf" download>Download PDF</a>
-          <a href="/history/${r.id}/export/docx" download>Download DOCX</a>
-        </div>
-        <button class="btn-ghost danger" style="margin-top:10px" onclick="deleteRecord('${r.id}')">Delete</button>
-      </div>
-    </div>
-  `).join("")
-}
-
-function toggleHistory(id) {
-  const detail = document.getElementById(`detail-${id}`)
-  const icon   = document.getElementById(`exp-${id}`)
-  const open   = !detail.classList.contains("hidden")
-  detail.classList.toggle("hidden", open)
-  icon.textContent = open ? "▼" : "▲"
-}
-
-async function deleteRecord(id) {
-  if (!confirm("Delete this record?")) return
-  const res = await api(`/history/${id}`, { method: "DELETE" })
-  if (res.ok) loadHistory()
-}
-
-async function clearAllHistory() {
-  if (!confirm("Clear all history?")) return
-  await api("/history/", { method: "DELETE" })
-  loadHistory()
-}
-
-// ── Analytics ─────────────────────────────────────────
-
-async function loadAnalytics() {
-  const [sumRes, scoresRes, topicsRes, weakRes] = await Promise.all([
-    api("/analytics/summary"),
-    api("/analytics/scores"),
-    api("/analytics/topics"),
-    api("/analytics/weak-topics"),
-  ])
-
-  const summary = await sumRes.json()
-  const scores  = await scoresRes.json()
-  const topics  = await topicsRes.json()
-  const weak    = await weakRes.json()
-
-  // Summary cards
-  document.getElementById("analytics-summary").innerHTML = `
-    <div class="metric"><p class="mlabel">Total quizzes</p><p class="mval">${summary.total}</p></div>
-    <div class="metric"><p class="mlabel">Avg score</p><p class="mval">${summary.avg_score}%</p></div>
-    <div class="metric"><p class="mlabel">Best topic</p><p class="mval" style="font-size:14px">${summary.best_topic || "—"}</p></div>
-    <div class="metric"><p class="mlabel">Worst topic</p><p class="mval" style="font-size:14px">${summary.worst_topic || "—"}</p></div>
-  `
-
-  // Destroy old charts before redrawing
-  if (state.charts.scores) state.charts.scores.destroy()
-  if (state.charts.topics) state.charts.topics.destroy()
-
-  // Line chart — scores over time
-  state.charts.scores = new Chart(document.getElementById("chart-scores"), {
-    type: "line",
-    data: {
-      labels: scores.map(s => s.date),
-      datasets: [{ label: "Score %", data: scores.map(s => s.percentage),
-        borderColor: "#2563eb", backgroundColor: "rgba(37,99,235,0.08)",
-        tension: 0.3, fill: true, pointRadius: 4 }]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: { y: { min: 0, max: 100, ticks: { callback: v => v + "%" } } }
-    }
-  })
-
-  // Bar chart — topics
-  state.charts.topics = new Chart(document.getElementById("chart-topics"), {
-    type: "bar",
-    data: {
-      labels: topics.map(t => t.topic),
-      datasets: [{ label: "Avg %", data: topics.map(t => t.avg_score),
-        backgroundColor: "#2563eb", borderRadius: 6 }]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: { y: { min: 0, max: 100, ticks: { callback: v => v + "%" } },
-        x: { ticks: { autoSkip: false, maxRotation: 30 } } }
-    }
-  })
-
-  // Weak topics
-  const weakSection = document.getElementById("weak-topics-section")
-  if (weak.length) {
-    weakSection.innerHTML = `
-      <p class="chart-label">Topics needing improvement</p>
-      <div class="weak-topics">
-        ${weak.map(t => `<span class="weak-tag">${t.topic} (${t.avg_score}%)</span>`).join("")}
-      </div>`
-  } else {
-    weakSection.innerHTML = `<p style="font-size:13px;color:var(--muted)">No weak topics — great work!</p>`
-  }
-}
-
-// ── Share ─────────────────────────────────────────────
-
-async function copyShareLink() {
-  const topic = document.getElementById("topic")?.value || ""
-  const config = {
-    topic,
-    difficulty: state.difficulty,
-    count: parseInt(document.getElementById("count")?.value || 5),
-    type: state.questionType,
-    time_limit: getTimeLimit(),
-  }
-  const token = btoa(JSON.stringify(config))
-  const url   = `${location.origin}?quiz=${token}`
-  await navigator.clipboard.writeText(url)
-  showToast("Share link copied!")
-}
-
-function checkShareLink() {
-  const params = new URLSearchParams(location.search)
-  const token  = params.get("quiz")
-  if (!token) return
-  try {
-    const config = JSON.parse(atob(token))
-    if (config.topic) document.getElementById("topic").value = config.topic
-    if (config.difficulty) state.difficulty = config.difficulty
-    if (config.type) state.questionType = config.type
-    showToast(`Loaded shared quiz: "${config.topic}"`)
-  } catch {}
-}
-
-// ── Boot ──────────────────────────────────────────────
-
-if (state.token) {
-  checkShareLink()
-  switchPage("setup")
-} else {
-  switchPage("auth")
-}
+switchPage("setup")
+loadQuestionFiles()
+window.addEventListener("load", () => {
+  const questionArea = document.getElementById("question-area")
+  if (questionArea) typesetMath(questionArea)
+})

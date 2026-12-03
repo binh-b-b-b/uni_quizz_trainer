@@ -1,6 +1,7 @@
 # QuizGen — Python / FastAPI
 
-AI-powered quiz generator with document upload, history, analytics, and export.
+Ứng dụng nhận các gói câu hỏi `.quiz`/`.zip` và cho phép bắt đầu làm bài trực
+tiếp. Không cần đăng nhập.
 
 ## Setup
 
@@ -13,49 +14,83 @@ source venv/bin/activate     # Mac/Linux
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Configure environment
-cp .env.example .env
-# Edit .env — add your ANTHROPIC_API_KEY and a random JWT_SECRET
-
-# 4. Run the server
+# 3. Run the server
 uvicorn main:app --reload
 ```
 
-Open http://localhost:8000
+Mở http://localhost:8000, thêm file câu hỏi vào thư viện, chọn và xác nhận file,
+chọn thời gian (nếu cần), rồi bắt đầu làm bài. Chỉ các file `.quiz`/`.zip` có
+cấu trúc gói hợp lệ mới được lưu. File được lưu trong `question_files/` và
+không đưa vào Git.
 
-## Document format (for From Document mode)
+## Định dạng gói câu hỏi
 
-### .docx files
-- Plain text = question or wrong answer
-- **Bold text** = correct answer
-- Multiple bold answers on consecutive lines = multi-answer question
+Mỗi file `.quiz` hoặc `.zip` là một ZIP, chỉ gồm `questions.json` và thư mục
+`media/` ở gốc:
 
-### .pdf files
-- Plain text = question or wrong answer
-- `**text**` = correct answer (wrap in double asterisks)
-- `*text*` = correct answer (wrap in single asterisks)
+```
+ten_bo_de.quiz
+├── questions.json
+└── media/
+    ├── q001_question_1.png
+    └── q001_explain_1.jpg
+```
+
+`questions.json` phải là JSON UTF-8 không BOM. Ví dụ:
+
+```json
+{
+  "schema_version": "1.0",
+  "title": "Tên bộ đề",
+  "description": "Mô tả",
+  "total_questions": 1,
+  "questions": [
+    {
+      "id": "q_001",
+      "type": "single_choice",
+      "tags": ["Chương 1"],
+      "question": {
+        "text": "Câu hỏi có thể dùng **Markdown** và $E=mc^2$.",
+        "images": ["media/q001_question_1.png"]
+      },
+      "options": [
+        {"id": "A", "text": "Đáp án A", "images": []},
+        {"id": "B", "text": "Đáp án B", "images": []}
+      ],
+      "correct_answers": ["B"],
+      "explanation": {
+        "text": "Giải thích đáp án.",
+        "images": ["media/q001_explain_1.jpg"]
+      }
+    }
+  ]
+}
+```
+
+Mỗi câu cần ID duy nhất không dấu, loại `single_choice` (đúng một đáp án) hoặc
+`multiple_choice` (đúng từ hai đáp án), từ 2 đến 6 lựa chọn, và `correct_answers`
+chứa ID lựa chọn đúng. `total_questions` phải bằng số phần tử trong `questions`.
+`description`, `tags` và `explanation` có thể bỏ qua; nếu không có mô tả/nhãn/
+hình ảnh, dùng chuỗi rỗng hoặc mảng rỗng (`[]`), không dùng `null` (ngoại trừ
+`explanation`). Mỗi `question`, `option` và `explanation` có `text` và `images`.
+
+Đường dẫn hình ảnh phải dùng dấu `/`, bắt đầu bằng `media/`, trỏ tới file nằm
+trực tiếp trong thư mục đó; hỗ trợ PNG, JPG/JPEG, WEBP và SVG. Nên đặt tên theo
+mẫu `<id_câu_hỏi>_<vị_trí>_<số_thứ_tự>.<đuôi_ảnh>`.
 
 ## Project structure
 
 ```
 main.py                  FastAPI app, mounts routers + static files
 requirements.txt         Python dependencies
-.env                     API key + JWT secret
 
 routers/
-  auth.py                /auth/register, /auth/login, /auth/me
-  quiz.py                /quiz/generate, /quiz/from-document, /quiz/share/{token}
-  history.py             /history/ CRUD + export endpoints
-  analytics.py           /analytics/ summary, scores, topics, weak-topics
+  quiz.py                /quiz/from-file/{file_id}
+  question_files.py      /question-files/ upload and media endpoints
 
 services/
-  claude.py              Builds prompts, calls Anthropic API, parses response
-  document.py            Parses .docx and .pdf files into question objects
-  history.py             Reads/writes history.json
-  auth.py                JWT tokens, password hashing, user management
-  analytics.py           Computes stats from history records
-  export.py              Generates PDF and DOCX result summaries
-  share.py               Encodes/decodes quiz config as base64 URL token
+  quiz_package.py        Validates ZIP packages and extracts questions/media
+  question_files.py      Stores and lists uploaded question files
 
 models/
   schemas.py             Pydantic models for all request/response shapes

@@ -1,15 +1,13 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from routers import auth, quiz, history, analytics
+from routers import question_files, quiz
 
 app = FastAPI(title="QuizGen", version="1.0.0")
 
 # ── Routers ──────────────────────────────────────────
-app.include_router(auth.router)
 app.include_router(quiz.router)
-app.include_router(history.router)
-app.include_router(analytics.router)
+app.include_router(question_files.router)
 
 # ── Static files (frontend) ──────────────────────────
 app.mount("/static", StaticFiles(directory="static"), name="static")
