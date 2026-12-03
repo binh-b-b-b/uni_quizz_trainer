@@ -216,14 +216,14 @@ async function uploadQuestionFile(input) {
 }
 
 function toggleTimeLimit() {
-  const unlimited = document.getElementById("unlimited-time").checked
+  const enabled = document.getElementById("enable-time-limit").checked
   const input = document.getElementById("time-limit-minutes")
-  input.disabled = unlimited
-  if (unlimited) input.value = ""
+  input.disabled = !enabled
+  if (!enabled) input.value = ""
 }
 
 function getTimeLimit() {
-  if (document.getElementById("unlimited-time").checked) return null
+  if (!document.getElementById("enable-time-limit").checked) return null
   const minutes = Number(document.getElementById("time-limit-minutes").value)
   if (!Number.isInteger(minutes) || minutes < 1) return undefined
   return minutes * 60

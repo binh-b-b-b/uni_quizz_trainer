@@ -27,9 +27,9 @@
           <div class="field time-limit-field">
             <label for="time-limit-minutes">Thời gian làm bài</label>
             <div class="time-limit-controls">
-              <label class="unlimited-option">
-                <input id="unlimited-time" type="checkbox" checked onchange="toggleTimeLimit()" />
-                Không giới hạn
+              <label class="time-limit-option">
+                <input id="enable-time-limit" type="checkbox" onchange="toggleTimeLimit()" />
+                Time
               </label>
               <div class="minutes-input">
                 <input id="time-limit-minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="Ví dụ: 25" disabled />

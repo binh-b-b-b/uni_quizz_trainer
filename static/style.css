@@ -113,8 +113,8 @@ input[type="number"]:disabled { background: var(--bg); color: var(--muted); }
 .file-list-empty { padding: 18px 14px; border: 1.5px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 13px; text-align: center; }
 .time-limit-field { margin-top: 4px; }
 .time-limit-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.unlimited-option { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
-.unlimited-option input { accent-color: var(--text); }
+.time-limit-option { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+.time-limit-option input { accent-color: var(--text); }
 .minutes-input { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 
 .question-sidebar {
