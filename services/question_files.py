@@ -6,6 +6,7 @@ from services.quiz_package import load_quiz_package, read_package_media
 
 QUESTION_FILES_DIR = Path("question_files")
 QUESTION_FILES_INDEX = Path("question_files.json")
+DELETED_QUESTION_FILES_DIR = Path("deleted questions")
 ALLOWED_EXTENSIONS = {".quiz", ".zip"}
 
 
@@ -136,13 +137,41 @@ def delete_question_file(file_id: str) -> bool:
             return False
 
         file_path = QUESTION_FILES_DIR / f"{normalized_id}{extension}"
+        archived_path = None
         if file_path.is_file():
-            file_path.unlink()
+            DELETED_QUESTION_FILES_DIR.mkdir(parents=True, exist_ok=True)
+            original_name = Path(str(record.get("name") or "").replace("\\", "/")).name
+            archived_name = original_name or f"question{extension}"
+            prefix = f"{normalized_id}_"
+            if len(archived_name) > 255 - len(prefix):
+                suffix = Path(archived_name).suffix
+                stem = archived_name[:-len(suffix)] if suffix else archived_name
+                max_stem_length = 255 - len(prefix) - len(suffix)
+                archived_name = (
+                    f"{stem[:max_stem_length]}{suffix}"
+                    if max_stem_length > 0
+                    else f"question{extension}"
+                )
+            archived_path = DELETED_QUESTION_FILES_DIR / f"{prefix}{archived_name}"
+            if archived_path.exists():
+                raise FileExistsError(f"Deleted question file already exists: {archived_path.name}")
+            file_path.replace(archived_path)
+
         records.pop(index)
-        QUESTION_FILES_INDEX.write_text(
-            json.dumps(records, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        try:
+            QUESTION_FILES_INDEX.write_text(
+                json.dumps(records, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            if archived_path is not None:
+                try:
+                    archived_path.replace(file_path)
+                except OSError as rollback_error:
+                    raise RuntimeError(
+                        "Could not update the question file index or restore the archived file"
+                    ) from rollback_error
+            raise
         return True
 
     return False

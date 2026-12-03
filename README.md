@@ -86,11 +86,14 @@ requirements.txt         Python dependencies
 
 routers/
   quiz.py                /quiz/from-file/{file_id}
-  question_files.py      /question-files/ upload and media endpoints
+  question_files.py      /question-files/ upload, rename, delete, and media endpoints
 
 services/
   quiz_package.py        Validates ZIP packages and extracts questions/media
-  question_files.py      Stores and lists uploaded question files
+  question_files.py      Stores, lists, renames, and archives deleted question files
+
+question_files/          Uploaded question packages
+deleted questions/       Archived packages removed from the library (created when needed)
 
 models/
   schemas.py             Pydantic models for all request/response shapes

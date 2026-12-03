@@ -5,9 +5,9 @@ from fastapi.responses import Response
 
 from models.schemas import QuestionFileInfo, QuestionFileRename
 from services.question_files import (
+    delete_question_file,
     get_question_media,
     list_question_files,
-    delete_question_file,
     rename_question_file,
     save_question_file,
 )

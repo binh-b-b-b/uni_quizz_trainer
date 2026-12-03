@@ -177,21 +177,35 @@ async function deleteSelectedQuestionFile() {
   const file = state.selectedFile
   if (!file || !confirm(`Xóa bộ câu hỏi "${file.name}"?`)) return
 
+  const previousFiles = state.questionFiles
+  const previousSelectedFileId = state.selectedFileId
+  state.questionFiles = state.questionFiles.filter(item => item.id !== file.id)
+  state.selectedFileId = null
+  state.selectedFile = null
+  renderQuestionFiles()
   clearError("doc-error")
+
+  const restoreSelection = () => {
+    state.questionFiles = previousFiles
+    if (!state.selectedFile) {
+      state.selectedFileId = previousSelectedFileId
+      state.selectedFile = file
+    }
+    renderQuestionFiles()
+  }
+
   try {
     const res = await api(`/question-files/${encodeURIComponent(file.id)}`, { method: "DELETE" })
     if (!res.ok) {
       const data = await res.json()
+      restoreSelection()
       showError("doc-error", data.detail || "Không thể xóa bộ câu hỏi")
       return
     }
 
-    state.questionFiles = state.questionFiles.filter(item => item.id !== file.id)
-    state.selectedFileId = null
-    state.selectedFile = null
-    renderQuestionFiles()
     showToast("Đã xóa bộ câu hỏi")
   } catch (error) {
+    restoreSelection()
     showError("doc-error", `Không thể xóa bộ câu hỏi: ${error.message}`)
   }
 }
